@@ -1,7 +1,30 @@
 // Flex Message builders for the LINE webhook.
 // Pure functions (no Deno APIs) so they can be rendered and checked with Node too.
 
-export const SCHOOL = "โรงเรียนวัดปรีดาราม (มณีศิริวรรณ)";
+// Texts the admin can change (admin page → ข้อความการ์ด LINE, stored in system_settings.card_texts).
+// Anything left empty falls back to these defaults.
+export const DEFAULT_TEXTS = {
+  school: "โรงเรียนวัดปรีดาราม (มณีศิริวรรณ)",
+  summary_title: "สรุปสถิติมาเรียน",
+  summary_link: "ดูสรุปบนเว็บ ›",
+  check_title: "เช็คสถิติ",
+  check_open: "เปิดรับการลงสถิติ",
+  check_late: "หมดเวลาลงสถิติแล้ว",
+  check_done: "ลงครบทุกชั้นแล้ว",
+  check_closed: "ปิดรับการลงสถิติ",
+  btn_submit: "ลงสถิติ",
+  btn_summary: "ดูสรุป",
+};
+export type TextKey = keyof typeof DEFAULT_TEXTS;
+let custom: Partial<Record<TextKey, unknown>> = {};
+// Call right before building a card (synchronously) with system_settings.card_texts.
+export function setCardTexts(o: unknown) {
+  custom = o && typeof o === "object" && !Array.isArray(o) ? (o as typeof custom) : {};
+}
+const T = (k: TextKey): string => {
+  const v = custom[k];
+  return typeof v === "string" && v.trim() ? v.trim().slice(0, 80) : DEFAULT_TEXTS[k];
+};
 export const LEAVE_URL = "https://pdrweb-system.github.io/leavesystem/";
 
 // deno-lint-ignore no-explicit-any
@@ -191,7 +214,7 @@ function cardHeader(title: string, line?: string, line2?: string) {
   return {
     type: "box", layout: "vertical", backgroundColor: C.brand, paddingAll: "14px", contents: [
       { type: "text", text: title, color: C.white, weight: "bold", size: "xl" },
-      { type: "text", text: SCHOOL, color: C.headerSub, size: "xs", wrap: true },
+      { type: "text", text: T("school"), color: C.headerSub, size: "xs", wrap: true },
       ...(line ? [{ type: "text", text: line, color: C.white, size: "xs", margin: "sm", wrap: true }] : []),
       ...(line2 ? [{ type: "text", text: line2, color: C.white, size: "xs", wrap: true }] : []),
     ],
@@ -254,8 +277,8 @@ export function summaryFlex(rows: Row[], now: Date, summaryUrl?: string) {
     contents: [
       { type: "text", text: `ข้อมูล ณ ${thaiTime(now)} น.`, size: "xxs", color: C.sub, flex: 1 },
       ...(summaryUrl
-        ? [{ type: "text", text: "ดูสรุปบนเว็บ ›", size: "xs", weight: "bold", color: C.brand, flex: 0,
-          action: { type: "uri", label: "ดูสรุปบนเว็บ", uri: summaryUrl } }]
+        ? [{ type: "text", text: T("summary_link"), size: "xs", weight: "bold", color: C.brand, flex: 0,
+          action: { type: "uri", label: T("summary_link").replace(/\s*›\s*$/, "") || "ดูสรุปบนเว็บ", uri: summaryUrl } }]
         : []),
     ],
   };
@@ -268,7 +291,7 @@ export function summaryFlex(rows: Row[], now: Date, summaryUrl?: string) {
     contents: {
       // mega = LINE's standard width that fits phone screens (giga overflows).
       type: "bubble", size: "mega",
-      header: cardHeader("สรุปสถิติมาเรียน", `📅 ${thaiDate(now)}`),
+      header: cardHeader(T("summary_title"), `📅 ${thaiDate(now)}`),
       body: {
         type: "box", layout: "vertical", paddingTop: "8px", paddingBottom: "8px", paddingStart: "4px",
         paddingEnd: "4px", contents: [
@@ -310,18 +333,18 @@ export function checkFlex(st: Status, rows: Row[], now: Date, siteUrl?: string, 
   type Line = { text: string; size?: string; color?: string };
   let banner: { bg: string; color: string; title: string; lines: Line[] };
   if (!open) {
-    banner = { bg: C.badSoft, color: C.bad, title: "⛔ ปิดรับการลงสถิติ",
+    banner = { bg: C.badSoft, color: C.bad, title: `⛔ ${T("check_closed")}`,
       lines: [{ text: st.closed_message || "ระบบปิดอยู่" }] };
   } else if (!waiting.length) {
-    banner = { bg: C.brandSoft, color: C.good, title: "✅ ลงครบทุกชั้นแล้ว",
+    banner = { bg: C.brandSoft, color: C.good, title: `✅ ${T("check_done")}`,
       lines: canSubmit && deadline ? [{ text: `แก้ไขได้ถึง ${thaiTime(deadline)} น.` }] : [] };
   } else if (canSubmit && deadline) {
-    banner = { bg: C.brandSoft, color: C.good, title: "🟢 เปิดรับการลงสถิติ", lines: [
+    banner = { bg: C.brandSoft, color: C.good, title: `🟢 ${T("check_open")}`, lines: [
       { text: `ลงได้ถึง ${thaiTime(deadline)} น. · ${timeLeft(deadline.getTime() - now.getTime())}` },
       ...(st.extended ? [{ text: "แอดมินเปิดช่วงลงเพิ่ม", size: "xs", color: C.sub }] : []),
     ] };
   } else {
-    banner = { bg: C.warnSoft, color: C.warn, title: "⏰ หมดเวลาลงสถิติแล้ว",
+    banner = { bg: C.warnSoft, color: C.warn, title: `⏰ ${T("check_late")}`,
       lines: [{ text: `ปิดรับเมื่อ ${st.cutoff_time} น.` }] };
   }
   const bannerBox = {
@@ -336,23 +359,23 @@ export function checkFlex(st: Status, rows: Row[], now: Date, siteUrl?: string, 
     ? [
       ...(canSubmit
         ? [{ type: "button", style: "primary", color: C.brand, height: "sm", flex: 1,
-          action: { type: "uri", label: "ลงสถิติ", uri: teacherUrl ?? base } }]
+          action: { type: "uri", label: T("btn_submit"), uri: teacherUrl ?? base } }]
         : []),
       { type: "button", style: canSubmit ? "secondary" : "primary", color: canSubmit ? C.brandSoft : C.brand,
-        height: "sm", flex: 1, action: { type: "uri", label: "ดูสรุป", uri: `${base}summary.html` } },
+        height: "sm", flex: 1, action: { type: "uri", label: T("btn_summary"), uri: `${base}summary.html` } },
     ]
     : [];
 
   return {
     type: "flex",
     altText: !open
-      ? "เช็คสถิติ: ปิดรับการลงสถิติ"
+      ? `${T("check_title")}: ${T("check_closed")}`
       : waiting.length
-      ? `เช็คสถิติ: ลงแล้ว ${done.length}/${rows.length} ชั้น · ยังไม่ลง ${waiting.map((r) => r.name).join(" ")}`
-      : "เช็คสถิติ: ลงครบทุกชั้นแล้ว",
+      ? `${T("check_title")}: ลงแล้ว ${done.length}/${rows.length} ชั้น · ยังไม่ลง ${waiting.map((r) => r.name).join(" ")}`
+      : `${T("check_title")}: ${T("check_done")}`,
     contents: {
       type: "bubble", size: "mega",
-      header: cardHeader("เช็คสถิติ", `📅 ${thaiDate(now)}`, `🕒 เวลา ${thaiTime(now)} น.`),
+      header: cardHeader(T("check_title"), `📅 ${thaiDate(now)}`, `🕒 เวลา ${thaiTime(now)} น.`),
       body: { type: "box", layout: "vertical", paddingAll: "12px", contents: [bannerBox] },
       ...(buttons.length
         ? {

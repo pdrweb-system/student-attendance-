@@ -1,6 +1,6 @@
 // LINE webhook: verifies X-Line-Signature, answers 3 commands via the Reply API (no Push).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkFlex, leaveFlex, type Row, summaryFlex } from "./flex.ts";
+import { checkFlex, leaveFlex, type Row, setCardTexts, summaryFlex } from "./flex.ts";
 
 async function verifySignature(raw: string, signature: string | null, secret: string): Promise<boolean> {
   if (!signature) return false;
@@ -49,16 +49,24 @@ Deno.serve(async (req) => {
     try {
       if (text.includes("ลาป่วย")) {
         const { data: period } = await supabase.from("system_settings")
-          .select("leave_year_label, leave_start, leave_end, leave_note, leave_url").maybeSingle();
+          .select("leave_year_label, leave_start, leave_end, leave_note, leave_url, card_texts").maybeSingle();
+        setCardTexts(period?.card_texts);
         await reply(ev.replyToken, [leaveFlex(period ?? {})], accessToken);
       } else if (text.includes("สรุปสถิติ")) {
-        const { data, error } = await supabase.rpc("daily_summary");
-        if (error) throw error;
-        await reply(ev.replyToken, [summaryFlex(data, now, summaryUrl)], accessToken);
+        const [sum, cfg] = await Promise.all([
+          supabase.rpc("daily_summary"), supabase.from("system_settings").select("card_texts").maybeSingle(),
+        ]);
+        if (sum.error) throw sum.error;
+        setCardTexts(cfg.data?.card_texts);
+        await reply(ev.replyToken, [summaryFlex(sum.data, now, summaryUrl)], accessToken);
       } else if (text.includes("เช็คสถิติ")) {
-        const [st, sum] = await Promise.all([supabase.rpc("submit_status"), supabase.rpc("daily_summary")]);
+        const [st, sum, cfg] = await Promise.all([
+          supabase.rpc("submit_status"), supabase.rpc("daily_summary"),
+          supabase.from("system_settings").select("card_texts").maybeSingle(),
+        ]);
         if (st.error) throw st.error;
         if (sum.error) throw sum.error;
+        setCardTexts(cfg.data?.card_texts);
         await reply(ev.replyToken, [checkFlex(st.data, sum.data, now, siteUrl || undefined, teacherUrl)], accessToken);
       }
     } catch (e) {
