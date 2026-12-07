@@ -305,7 +305,6 @@ export function checkFlex(st: Status, rows: Row[], now: Date, siteUrl?: string, 
   const waiting = rows.filter((r) => !r.submitted);
   const open = !!st.accepting;
   const canSubmit = open && !!st.can_submit;
-  const late = open && !canSubmit; // past the cutoff and no extension
   const deadline = st.deadline ? new Date(st.deadline) : null;
 
   type Line = { text: string; size?: string; color?: string };
@@ -333,44 +332,6 @@ export function checkFlex(st: Status, rows: Row[], now: Date, siteUrl?: string, 
     ],
   };
 
-  // one chip per class, 4 per row: ✓ + time when submitted; "ยังไม่ลง" grey before the cutoff, red after
-  const chip = (r: Row) => {
-    const ok = !!r.submitted;
-    const fg = ok ? C.good : late ? C.bad : C.sub;
-    return {
-      type: "box", layout: "vertical", flex: 1, cornerRadius: "8px", paddingTop: "6px", paddingBottom: "6px",
-      backgroundColor: ok ? C.brandSoft : late ? C.badSoft : C.waitSoft, contents: [
-        { type: "text", text: r.name, size: "sm", weight: "bold", align: "center", color: ok ? C.text : fg },
-        { type: "text", text: ok ? (r.updated_at ? `✓ ${thaiTime(new Date(r.updated_at))}` : "✓ ลงแล้ว") : "ยังไม่ลง",
-          size: "xxs", weight: "bold", align: "center", color: fg },
-      ],
-    };
-  };
-  const chipRows: Row[] = [];
-  for (let i = 0; i < rows.length; i += 4) {
-    const cells: Row[] = rows.slice(i, i + 4).map(chip);
-    while (cells.length < 4) cells.push({ type: "filler" });
-    chipRows.push({ type: "box", layout: "horizontal", spacing: "sm", contents: cells });
-  }
-  const progressColor = waiting.length ? (late ? C.bad : C.warn) : C.good;
-  const details = open
-    ? [
-      { type: "box", layout: "baseline", margin: "lg", contents: [
-        { type: "text", text: "ลงแล้ว", size: "sm", color: C.sub, flex: 0 },
-        { type: "text", text: `${done.length}/${rows.length} ชั้น`, size: "sm", weight: "bold", align: "end",
-          color: progressColor, flex: 1 },
-      ] },
-      progressBar(rows.length ? (100 * done.length) / rows.length : 0, waiting.length && late ? C.bad : C.brand),
-      { type: "box", layout: "vertical", margin: "lg", spacing: "sm", contents: chipRows },
-      ...(waiting.length
-        ? [{ type: "text", size: "xs", color: C.sub, wrap: true, margin: "md",
-          text: canSubmit
-            ? (base ? "ครูประจำชั้นที่ยังไม่ลง กดปุ่ม \"ลงสถิติ\" ด้านล่าง" : "ครูประจำชั้นที่ยังไม่ลง กรุณาลงสถิติในหน้าเว็บ")
-            : "ชั้นที่ยังไม่ลง ติดต่อแอดมินเพื่อเปิดช่วงลงเพิ่ม หรือให้แอดมินกรอกแทน" }]
-        : []),
-    ]
-    : [];
-
   const buttons = base
     ? [
       ...(canSubmit
@@ -392,7 +353,7 @@ export function checkFlex(st: Status, rows: Row[], now: Date, siteUrl?: string, 
     contents: {
       type: "bubble", size: "mega",
       header: cardHeader("เช็คสถิติ", `📅 ${thaiDate(now)}`, `🕒 เวลา ${thaiTime(now)} น.`),
-      body: { type: "box", layout: "vertical", paddingAll: "12px", contents: [bannerBox, ...details] },
+      body: { type: "box", layout: "vertical", paddingAll: "12px", contents: [bannerBox] },
       ...(buttons.length
         ? {
           footer: { type: "box", layout: "horizontal", spacing: "sm", paddingAll: "10px", contents: buttons },
