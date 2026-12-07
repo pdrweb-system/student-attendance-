@@ -56,6 +56,13 @@
       <p><button id="saveLeave">บันทึก</button></p>
     </section>
 
+    <section id="t-cards" class="card" hidden>
+      <h2>ข้อความการ์ด LINE</h2>
+      <p class="muted">ข้อความในการ์ด "สรุปสถิติ" และ "เช็คสถิติ" (ชื่อโรงเรียนใช้กับการ์ด "ลาป่วย" ด้วย) · เว้นว่าง = ใช้ข้อความเดิม · ไม่เกิน 80 ตัวอักษร</p>
+      <div id="cardFields"></div>
+      <p><button id="saveCards">บันทึก</button> <button id="resetCards" class="secondary" type="button">ล้างทั้งหมด (ใช้ข้อความเดิม)</button></p>
+    </section>
+
     <section id="t-enroll" class="card" hidden>
       <h2>จำนวนนักเรียนทั้งหมด</h2>
       <p class="muted">บันทึกจะมีผลตั้งแต่วันที่ที่เลือก (เก็บประวัติการเปลี่ยนแปลง)</p>
@@ -81,7 +88,7 @@ import { sb, $, esc, nav, toast, getStatus } from "./common.js";
 import { ADMIN_EMAIL } from "./config.js";
 $("#nav").innerHTML = nav("admin");
 
-const TABS = { settings: "ตั้งค่า", leave: "ตั้งค่าวันลา", enroll: "จำนวนนักเรียน", att: "สถิติย้อนหลัง", audit: "Audit log" };
+const TABS = { settings: "ตั้งค่า", leave: "ตั้งค่าวันลา", cards: "ข้อความการ์ด LINE", enroll: "จำนวนนักเรียน", att: "สถิติย้อนหลัง", audit: "Audit log" };
 let classes = [], today = null;
 
 async function boot() {
@@ -102,7 +109,7 @@ async function boot() {
 function show(t) {
   for (const k in TABS) $("#t-" + k).hidden = k !== t;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
-  ({ settings: loadSettings, leave: loadLeave, enroll: loadEnroll, att: loadAtt, audit: loadAudit })[t]();
+  ({ settings: loadSettings, leave: loadLeave, cards: loadCards, enroll: loadEnroll, att: loadAtt, audit: loadAudit })[t]();
 }
 $("#tabs").addEventListener("click", (e) => e.target.dataset.t && show(e.target.dataset.t));
 
@@ -178,6 +185,36 @@ $("#saveLeave").addEventListener("click", async () => {
   }).eq("id", true);
   toast(error ? error.message : "บันทึกแล้ว", !error);
 });
+
+// ---- LINE card texts (system_settings.card_texts); keep the defaults in sync with flex.ts DEFAULT_TEXTS
+const CARD_FIELDS = [
+  ["school", "ชื่อโรงเรียน (หัวการ์ดทุกใบ)", "โรงเรียนวัดปรีดาราม (มณีศิริวรรณ)"],
+  ["summary_title", "สรุปสถิติ: หัวข้อ", "สรุปสถิติมาเรียน"],
+  ["summary_link", "สรุปสถิติ: ลิงก์ล่างขวา", "ดูสรุปบนเว็บ ›"],
+  ["check_title", "เช็คสถิติ: หัวข้อ", "เช็คสถิติ"],
+  ["check_open", "เช็คสถิติ: เมื่อเปิดรับ", "เปิดรับการลงสถิติ"],
+  ["check_late", "เช็คสถิติ: เมื่อหมดเวลา", "หมดเวลาลงสถิติแล้ว"],
+  ["check_done", "เช็คสถิติ: เมื่อลงครบ", "ลงครบทุกชั้นแล้ว"],
+  ["check_closed", "เช็คสถิติ: เมื่อปิดระบบ (หัวข้อ)", "ปิดรับการลงสถิติ"],
+  ["btn_submit", "เช็คสถิติ: ปุ่มลงสถิติ", "ลงสถิติ"],
+  ["btn_summary", "เช็คสถิติ: ปุ่มดูสรุป", "ดูสรุป"],
+];
+$("#cardFields").innerHTML = CARD_FIELDS.map(([k, label, def]) =>
+  `<label for="ct_${k}">${esc(label)}</label><input id="ct_${k}" maxlength="80" placeholder="${esc(def)}">`).join("");
+async function loadCards() {
+  const { data: s, error } = await sb.from("system_settings").select("card_texts").single();
+  if (error) return toast(error.message, false);
+  for (const [k] of CARD_FIELDS) $("#ct_" + k).value = s.card_texts?.[k] ?? "";
+}
+async function saveCards(clear) {
+  const texts = {};
+  if (!clear) for (const [k] of CARD_FIELDS) { const v = $("#ct_" + k).value.trim(); if (v) texts[k] = v; }
+  const { error } = await sb.from("system_settings").update({ card_texts: texts, updated_at: new Date().toISOString() }).eq("id", true);
+  toast(error ? error.message : "บันทึกแล้ว", !error);
+  if (!error) loadCards();
+}
+$("#saveCards").addEventListener("click", () => saveCards(false));
+$("#resetCards").addEventListener("click", () => confirm("ล้างข้อความทั้งหมดและใช้ข้อความเดิม?") && saveCards(true));
 
 // ---- enrollment
 async function loadEnroll() {
