@@ -21,9 +21,12 @@ let custom: Partial<Record<TextKey, unknown>> = {};
 export function setCardTexts(o: unknown) {
   custom = o && typeof o === "object" && !Array.isArray(o) ? (o as typeof custom) : {};
 }
+// Buttons and the bottom-right link have little room (LINE cuts them off with "…"), so they get shorter limits.
+// Keep in sync with maxlength in admin.html (CARD_FIELDS).
+const MAX_LEN: Partial<Record<TextKey, number>> = { btn_submit: 20, btn_summary: 20, summary_link: 30 };
 const T = (k: TextKey): string => {
   const v = custom[k];
-  return typeof v === "string" && v.trim() ? v.trim().slice(0, 80) : DEFAULT_TEXTS[k];
+  return typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_LEN[k] ?? 80) : DEFAULT_TEXTS[k];
 };
 export const LEAVE_URL = "https://pdrweb-system.github.io/leavesystem/";
 
@@ -213,7 +216,7 @@ function progressBar(pct: number, color: string = C.brand, h = "8px", margin = "
 function cardHeader(title: string, line?: string, line2?: string) {
   return {
     type: "box", layout: "vertical", backgroundColor: C.brand, paddingAll: "14px", contents: [
-      { type: "text", text: title, color: C.white, weight: "bold", size: "xl" },
+      { type: "text", text: title, color: C.white, weight: "bold", size: "xl", wrap: true },
       { type: "text", text: T("school"), color: C.headerSub, size: "xs", wrap: true },
       ...(line ? [{ type: "text", text: line, color: C.white, size: "xs", margin: "sm", wrap: true }] : []),
       ...(line2 ? [{ type: "text", text: line2, color: C.white, size: "xs", wrap: true }] : []),

@@ -190,17 +190,18 @@ $("#saveLeave").addEventListener("click", async () => {
 const CARD_FIELDS = [
   ["school", "ชื่อโรงเรียน (หัวการ์ดทุกใบ)", "โรงเรียนวัดปรีดาราม (มณีศิริวรรณ)"],
   ["summary_title", "สรุปสถิติ: หัวข้อ", "สรุปสถิติมาเรียน"],
-  ["summary_link", "สรุปสถิติ: ลิงก์ล่างขวา", "ดูสรุปบนเว็บ ›"],
+  ["summary_link", "สรุปสถิติ: ลิงก์ล่างขวา", "ดูสรุปบนเว็บ ›", 30],
   ["check_title", "เช็คสถิติ: หัวข้อ", "เช็คสถิติ"],
   ["check_open", "เช็คสถิติ: เมื่อเปิดรับ", "เปิดรับการลงสถิติ"],
   ["check_late", "เช็คสถิติ: เมื่อหมดเวลา", "หมดเวลาลงสถิติแล้ว"],
   ["check_done", "เช็คสถิติ: เมื่อลงครบ", "ลงครบทุกชั้นแล้ว"],
   ["check_closed", "เช็คสถิติ: เมื่อปิดระบบ (หัวข้อ)", "ปิดรับการลงสถิติ"],
-  ["btn_submit", "เช็คสถิติ: ปุ่มลงสถิติ", "ลงสถิติ"],
-  ["btn_summary", "เช็คสถิติ: ปุ่มดูสรุป", "ดูสรุป"],
+  ["btn_submit", "เช็คสถิติ: ปุ่มลงสถิติ", "ลงสถิติ", 20],
+  ["btn_summary", "เช็คสถิติ: ปุ่มดูสรุป", "ดูสรุป", 20],
 ];
-$("#cardFields").innerHTML = CARD_FIELDS.map(([k, label, def]) =>
-  `<label for="ct_${k}">${esc(label)}</label><input id="ct_${k}" maxlength="80" placeholder="${esc(def)}">`).join("");
+$("#cardFields").innerHTML = CARD_FIELDS.map(([k, label, def, max]) =>
+  `<label for="ct_${k}">${esc(label)}${max ? ` <span class="muted">(ไม่เกิน ${max} ตัวอักษร)</span>` : ""}</label>` +
+  `<input id="ct_${k}" maxlength="${max ?? 80}" placeholder="${esc(def)}">`).join("");
 async function loadCards() {
   const { data: s, error } = await sb.from("system_settings").select("card_texts").single();
   if (error) return toast(error.message, false);
