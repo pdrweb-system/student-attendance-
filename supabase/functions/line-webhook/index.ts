@@ -1,6 +1,6 @@
 // LINE webhook: verifies X-Line-Signature, answers 3 commands via the Reply API (no Push).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkFlex, leaveFlex, type Row, setCardTexts, summaryFlex } from "./flex.ts";
+import { checkFlex, leaveFlex, type Row, setCardTexts, setIconBase, summaryFlex } from "./flex.ts";
 
 async function verifySignature(raw: string, signature: string | null, secret: string): Promise<boolean> {
   if (!signature) return false;
@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
   // optional LIFF app for the teacher page (opened this way, the page can close itself after saving)
   const liffId = Deno.env.get("LIFF_ID");
   const teacherUrl = liffId ? `https://liff.line.me/${liffId}` : undefined;
+  setIconBase(siteUrl || undefined);
   const events: Row[] = JSON.parse(raw).events ?? [];
 
   for (const ev of events) {

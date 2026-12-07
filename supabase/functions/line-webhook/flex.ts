@@ -24,6 +24,23 @@ export function setCardTexts(o: unknown) {
 // Buttons and the bottom-right link have little room (LINE cuts them off with "…"), so they get shorter limits.
 // Keep in sync with maxlength in admin.html (CARD_FIELDS).
 const MAX_LEN: Partial<Record<TextKey, number>> = { btn_submit: 20, btn_summary: 20, summary_link: 30 };
+// Icons: PNGs in web/assets/icons on the site (LINE only accepts PNG/JPEG for icons). Without a site URL
+// the old emoji are used instead.
+let iconBase: string | undefined;
+export function setIconBase(siteUrl?: string) {
+  iconBase = siteUrl ? siteUrl.replace(/\/?$/, "/") + "assets/icons/" : undefined;
+}
+type IconName = "calendar-white" | "clock-white" | "ok-green" | "alert-amber" | "ban-red";
+const EMOJI: Record<IconName, string> = { "calendar-white": "📅", "clock-white": "🕒", "ok-green": "✅", "alert-amber": "⏰", "ban-red": "⛔" };
+// icon + text on one line; px = icon size
+function iconText(name: IconName, text: string, o: Row & { px?: number } = {}) {
+  const { px = 14, ...t } = o;
+  const label = { type: "text", text, wrap: true, flex: 1, ...t };
+  if (!iconBase) return { ...label, text: `${EMOJI[name]} ${text}`, flex: undefined };
+  return { type: "box", layout: "baseline", spacing: "sm", margin: t.margin, contents: [
+    { type: "icon", url: `${iconBase}${name}.png`, size: `${px}px` }, { ...label, margin: undefined },
+  ] };
+}
 const T = (k: TextKey): string => {
   const v = custom[k];
   return typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_LEN[k] ?? 80) : DEFAULT_TEXTS[k];
@@ -38,26 +55,27 @@ export const thaiDate = (d: Date) =>
 export const thaiTime = (d: Date) =>
   new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }).format(d);
 
+// Text colours are checked to keep at least 4.5:1 contrast on every background they sit on (white, the
+// light panels and the coloured table rows).
 const C = {
   brand: "#1a5e1a",     // school green (header bar, progress bar)
   brandSoft: "#EAF4EA", // light green KPI panel
   track: "#D5E6D5",
   text: "#1F2A1F",
-  sub: "#5F6B5F",
-  muted: "#A3ABA3",
-  good: "#1E7B34",
-  warn: "#B7791F",
-  bad: "#C0392B",
+  sub: "#505C54",
+  muted: "#667066",
+  good: "#17692B",
+  warn: "#7F5300",
+  bad: "#AE2A1F",
   badSoft: "#FDECEA",
   warnSoft: "#FFF4D6",
   noteText: "#5F4B00",  // text on warnSoft (ลาป่วย notice box)
-  waitSoft: "#EEF1F4",  // class not submitted yet, before the cutoff
   white: "#FFFFFF",
   headerSub: "#CFE8CF",
   // table
   headBg: "#D6E9FB",    // หัวตาราง: ฟ้า
   headText: "#1F4E79",
-  headSub: "#4A6075",
+  headSub: "#3F566B",
   kgBg: "#EDE4F7",      // รวมอนุบาล: ม่วง
   kgRule: "#D6C8EA",
   priBg: "#FFF3BF",     // รวมประถม: เหลือง
@@ -213,13 +231,13 @@ function progressBar(pct: number, color: string = C.brand, h = "8px", margin = "
 }
 
 // Green title bar shared by the summary and check cards.
-function cardHeader(title: string, line?: string, line2?: string) {
+function cardHeader(title: string, date?: string, time?: string) {
   return {
     type: "box", layout: "vertical", backgroundColor: C.brand, paddingAll: "14px", contents: [
       { type: "text", text: title, color: C.white, weight: "bold", size: "xl", wrap: true },
       { type: "text", text: T("school"), color: C.headerSub, size: "xs", wrap: true },
-      ...(line ? [{ type: "text", text: line, color: C.white, size: "xs", margin: "sm", wrap: true }] : []),
-      ...(line2 ? [{ type: "text", text: line2, color: C.white, size: "xs", wrap: true }] : []),
+      ...(date ? [iconText("calendar-white", date, { color: C.white, size: "xs", margin: "sm" })] : []),
+      ...(time ? [iconText("clock-white", time, { color: C.white, size: "xs", margin: "xs" })] : []),
     ],
   };
 }
@@ -272,13 +290,13 @@ export function summaryFlex(rows: Row[], now: Date, summaryUrl?: string) {
   // note while some classes are pending, then one row: data time (left) + link to the web summary (right)
   const note = pending
     ? [{ type: "box", layout: "vertical", margin: "sm", paddingStart: "4px", paddingEnd: "4px", contents: [
-      { type: "text", text: `* รวมเฉพาะชั้นที่ลงแล้ว (ทั้งโรงเรียน ${schoolTotal} คน)`, size: "xxs", color: C.sub, wrap: true },
+      { type: "text", text: `* รวมเฉพาะชั้นที่ลงแล้ว (ทั้งโรงเรียน ${schoolTotal} คน)`, size: "xs", color: C.sub, wrap: true },
     ] }]
     : [];
   const bottom = {
     type: "box", layout: "horizontal", margin: "sm", paddingStart: "4px", paddingEnd: "4px", alignItems: "center",
     contents: [
-      { type: "text", text: `ข้อมูล ณ ${thaiTime(now)} น.`, size: "xxs", color: C.sub, flex: 1 },
+      { type: "text", text: `ข้อมูล ณ ${thaiTime(now)} น.`, size: "xs", color: C.sub, flex: 1 },
       ...(summaryUrl
         ? [{ type: "text", text: T("summary_link"), size: "xs", weight: "bold", color: C.brand, flex: 0,
           action: { type: "uri", label: T("summary_link").replace(/\s*›\s*$/, "") || "ดูสรุปบนเว็บ", uri: summaryUrl } }]
@@ -294,7 +312,7 @@ export function summaryFlex(rows: Row[], now: Date, summaryUrl?: string) {
     contents: {
       // mega = LINE's standard width that fits phone screens (giga overflows).
       type: "bubble", size: "mega",
-      header: cardHeader(T("summary_title"), `📅 ${thaiDate(now)}`),
+      header: cardHeader(T("summary_title"), thaiDate(now)),
       body: {
         type: "box", layout: "vertical", paddingTop: "8px", paddingBottom: "8px", paddingStart: "4px",
         paddingEnd: "4px", contents: [
@@ -334,26 +352,26 @@ export function checkFlex(st: Status, rows: Row[], now: Date, siteUrl?: string, 
   const deadline = st.deadline ? new Date(st.deadline) : null;
 
   type Line = { text: string; size?: string; color?: string };
-  let banner: { bg: string; color: string; title: string; lines: Line[] };
+  let banner: { bg: string; color: string; icon: IconName; title: string; lines: Line[] };
   if (!open) {
-    banner = { bg: C.badSoft, color: C.bad, title: `⛔ ${T("check_closed")}`,
+    banner = { bg: C.badSoft, color: C.bad, icon: "ban-red", title: T("check_closed"),
       lines: [{ text: st.closed_message || "ระบบปิดอยู่" }] };
   } else if (!waiting.length) {
-    banner = { bg: C.brandSoft, color: C.good, title: `✅ ${T("check_done")}`,
+    banner = { bg: C.brandSoft, color: C.good, icon: "ok-green", title: T("check_done"),
       lines: canSubmit && deadline ? [{ text: `แก้ไขได้ถึง ${thaiTime(deadline)} น.` }] : [] };
   } else if (canSubmit && deadline) {
-    banner = { bg: C.brandSoft, color: C.good, title: `🟢 ${T("check_open")}`, lines: [
+    banner = { bg: C.brandSoft, color: C.good, icon: "ok-green", title: T("check_open"), lines: [
       { text: `ลงได้ถึง ${thaiTime(deadline)} น. · ${timeLeft(deadline.getTime() - now.getTime())}` },
       ...(st.extended ? [{ text: "แอดมินเปิดช่วงลงเพิ่ม", size: "xs", color: C.sub }] : []),
     ] };
   } else {
-    banner = { bg: C.warnSoft, color: C.warn, title: `⏰ ${T("check_late")}`,
+    banner = { bg: C.warnSoft, color: C.warn, icon: "alert-amber", title: T("check_late"),
       lines: [{ text: `ปิดรับเมื่อ ${st.cutoff_time} น.` }] };
   }
   const bannerBox = {
     type: "box", layout: "vertical", backgroundColor: banner.bg, cornerRadius: "10px", paddingAll: "12px",
     spacing: "xs", contents: [
-      { type: "text", text: banner.title, size: "md", weight: "bold", color: banner.color, wrap: true },
+      iconText(banner.icon, banner.title, { size: "md", weight: "bold", color: banner.color, px: 18 }),
       ...banner.lines.map((l) => ({ type: "text", text: l.text, size: l.size ?? "sm", color: l.color ?? C.text, wrap: true })),
     ],
   };
@@ -378,7 +396,7 @@ export function checkFlex(st: Status, rows: Row[], now: Date, siteUrl?: string, 
       : `${T("check_title")}: ${T("check_done")}`,
     contents: {
       type: "bubble", size: "mega",
-      header: cardHeader(T("check_title"), `📅 ${thaiDate(now)}`, `🕒 เวลา ${thaiTime(now)} น.`),
+      header: cardHeader(T("check_title"), thaiDate(now), `เวลา ${thaiTime(now)} น.`),
       body: { type: "box", layout: "vertical", paddingAll: "12px", contents: [bannerBox] },
       ...(buttons.length
         ? {
@@ -416,7 +434,7 @@ export function leaveFlex(p: LeavePeriod = {}) {
   const tile = (caption: string, date: string) => ({
     type: "box", layout: "vertical", flex: 1, backgroundColor: C.white, cornerRadius: "10px",
     paddingTop: "8px", paddingBottom: "8px", paddingStart: "4px", paddingEnd: "4px", contents: [
-      { type: "text", text: caption, size: "xxs", color: C.sub, align: "center" },
+      { type: "text", text: caption, size: "xs", color: C.sub, align: "center" },
       { type: "text", text: date, size: "sm", weight: "bold", color: C.text, align: "center", adjustMode: "shrink-to-fit" },
     ],
   });
