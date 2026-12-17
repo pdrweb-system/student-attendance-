@@ -38,13 +38,16 @@ import { buildWorkbook, download, fileNameDay, fileNameMonth, loadExcelJS } from
 $("#nav").innerHTML = nav("summary");
 let shown = null; // { date, rows } currently on screen, for the Excel export
 
-// เต็ม / มา / ขาด แยกชาย-หญิง (คิดจากชั้นที่ลงแล้วเท่านั้น)
-function agg(rows) {
-  const sum = (k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
-  const tm = sum("total_male"), tf = sum("total_female"), mp = sum("male_present"), fp = sum("female_present");
-  const total = tm + tf, present = mp + fp;
-  return { tm, tf, total, mp, fp, ma: tm - mp, fa: tf - fp, present, absent: total - present,
-    pct: total ? (100 * present / total).toFixed(1) : "-" };
+// เต็ม / มา / ขาด แยกชาย-หญิง. `rows` = ชั้นที่ลงแล้ว (มา, ขาด, % นับจากชั้นเหล่านี้เท่านั้น);
+// `full` = ทุกชั้นในกลุ่ม ลงแล้วหรือไม่ก็ตาม (เต็มนับครบทุกชั้น)
+function agg(rows, full = rows) {
+  const sum = (list, k) => list.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const tm = sum(full, "total_male"), tf = sum(full, "total_female");
+  const dm = sum(rows, "total_male"), df = sum(rows, "total_female");
+  const mp = sum(rows, "male_present"), fp = sum(rows, "female_present");
+  const present = mp + fp, doneTotal = dm + df;
+  return { tm, tf, total: tm + tf, mp, fp, ma: dm - mp, fa: df - fp, present, absent: doneTotal - present,
+    pct: doneTotal ? (100 * present / doneTotal).toFixed(1) : "-" };
 }
 const cells = (a) =>
   `<td class="gs">${a.tm}</td><td>${a.tf}</td><td class="tot-t">${a.total}</td>` +
@@ -69,10 +72,10 @@ async function load() {
       `<td colspan="7" class="gs pending">ยังไม่ลง</td></tr>`).join("");
   const isKg = (r) => r.name.startsWith("อ."), isPri = (r) => r.name.startsWith("ป.");
   $("#foot").innerHTML =
-    `<tr class="kg"><td>รวมอนุบาล</td>${cells(agg(done.filter(isKg)))}</tr>` +
-    `<tr class="pri"><td>รวมประถม</td>${cells(agg(done.filter(isPri)))}</tr>` +
-    `<tr class="grand"><td>รวมทั้งหมด</td>${cells(agg(done))}</tr>`;
-  $("#note").textContent = `รวมเฉพาะชั้นที่ลงแล้ว ${done.length}/${data.length} ชั้น`;
+    `<tr class="kg"><td>รวมอนุบาล</td>${cells(agg(done.filter(isKg), data.filter(isKg)))}</tr>` +
+    `<tr class="pri"><td>รวมประถม</td>${cells(agg(done.filter(isPri), data.filter(isPri)))}</tr>` +
+    `<tr class="grand"><td>รวมทั้งหมด</td>${cells(agg(done, data))}</tr>`;
+  $("#note").textContent = `เต็มรวมทุกชั้น · มา/ขาด/ร้อยละ นับเฉพาะชั้นที่ลงแล้ว ${done.length}/${data.length} ชั้น`;
 }
 $("#date").addEventListener("change", load);
 load();
