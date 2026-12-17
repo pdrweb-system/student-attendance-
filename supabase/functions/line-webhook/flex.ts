@@ -93,14 +93,19 @@ type Agg = {
   mp: number; fp: number; // มา ชาย / หญิง
   ma: number; fa: number; // ขาด ชาย / หญิง
   total: number; present: number; absent: number; pct: number | null;
+  doneTotal: number; // เต็ม of the submitted classes only (the base for ขาด and %)
 };
 
-function agg(group: Row[]): Agg {
-  const sum = (k: string) => group.reduce((s, r) => s + (Number(r[k]) || 0), 0);
-  const tm = sum("total_male"), tf = sum("total_female"), mp = sum("male_present"), fp = sum("female_present");
-  const total = tm + tf, present = mp + fp;
-  return { tm, tf, mp, fp, ma: tm - mp, fa: tf - fp, total, present, absent: total - present,
-    pct: total ? (100 * present) / total : null };
+// `group` = submitted classes (มา / ขาด / % come from these only); `full` = every class in the group, submitted or
+// not (เต็ม counts all of them). For a single class both are the same row.
+function agg(group: Row[], full: Row[] = group): Agg {
+  const sum = (rows: Row[], k: string) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const tm = sum(full, "total_male"), tf = sum(full, "total_female");
+  const dm = sum(group, "total_male"), df = sum(group, "total_female");
+  const mp = sum(group, "male_present"), fp = sum(group, "female_present");
+  const present = mp + fp, doneTotal = dm + df;
+  return { tm, tf, mp, fp, ma: dm - mp, fa: df - fp, total: tm + tf, present, absent: doneTotal - present,
+    doneTotal, pct: doneTotal ? (100 * present) / doneTotal : null };
 }
 
 // LINE limits one bubble to 30 KB of JSON; with 8 classes this card is ~27 KB.
@@ -248,10 +253,10 @@ const span = (text: string, color: string, bold = false) =>
 export function summaryFlex(rows: Row[], now: Date, summaryUrl?: string) {
   const done = rows.filter((r) => r.submitted);
   const pending = rows.length - done.length;
-  const all = agg(done);
-  const kg = agg(done.filter((r) => String(r.name).startsWith("อ.")));
-  const pri = agg(done.filter((r) => String(r.name).startsWith("ป.")));
-  const schoolTotal = rows.reduce((s, r) => s + (Number(r.total) || 0), 0);
+  const isKg = (r: Row) => String(r.name).startsWith("อ."), isPri = (r: Row) => String(r.name).startsWith("ป.");
+  const all = agg(done, rows);
+  const kg = agg(done.filter(isKg), rows.filter(isKg));
+  const pri = agg(done.filter(isPri), rows.filter(isPri));
 
   // one-line KPI strip: overall % | มา · ขาด · ลงแล้ว, with a thin progress bar
   const stats = [
@@ -290,7 +295,7 @@ export function summaryFlex(rows: Row[], now: Date, summaryUrl?: string) {
   // note while some classes are pending, then one row: data time (left) + link to the web summary (right)
   const note = pending
     ? [{ type: "box", layout: "vertical", margin: "sm", paddingStart: "4px", paddingEnd: "4px", contents: [
-      { type: "text", text: `* รวมเฉพาะชั้นที่ลงแล้ว (ทั้งโรงเรียน ${schoolTotal} คน)`, size: "xs", color: C.sub, wrap: true },
+      { type: "text", text: "* เต็มรวมทุกชั้น · มา/ขาดนับเฉพาะชั้นที่ลงแล้ว", size: "xs", color: C.sub, wrap: true },
     ] }]
     : [];
   const bottom = {
@@ -308,7 +313,7 @@ export function summaryFlex(rows: Row[], now: Date, summaryUrl?: string) {
     type: "flex",
     altText: all.pct == null
       ? "สรุปสถิติมาเรียน: ยังไม่มีชั้นใดลงสถิติวันนี้"
-      : `สรุปสถิติมาเรียน: มา ${all.present}/${all.total} คน (${fmtPct(all.pct)}%) ขาด ${all.absent} คน ลงแล้ว ${done.length}/${rows.length} ชั้น`,
+      : `สรุปสถิติมาเรียน: มา ${all.present}/${all.doneTotal} คน (${fmtPct(all.pct)}%) ขาด ${all.absent} คน ลงแล้ว ${done.length}/${rows.length} ชั้น`,
     contents: {
       // mega = LINE's standard width that fits phone screens (giga overflows).
       type: "bubble", size: "mega",

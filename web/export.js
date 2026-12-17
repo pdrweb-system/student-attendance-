@@ -27,13 +27,16 @@ const yearBE = (d) => Number(d.slice(0, 4)) + 543;
 export const fileNameDay = (d) => `สรุปสถิติมาเรียน_${d.slice(8, 10)}-${d.slice(5, 7)}-${yearBE(d)}.xlsx`;
 export const fileNameMonth = (d) => `สรุปสถิติมาเรียน_${thaiMonth(d).replace(/\s+/g, "_")}.xlsx`;
 
-// เต็ม / มา / ขาด split by ชาย-หญิง, for one class or a group of submitted classes.
-function sums(rows) {
-  const sum = (k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
-  const tm = sum("total_male"), tf = sum("total_female"), mp = sum("male_present"), fp = sum("female_present");
-  const total = tm + tf, present = mp + fp;
-  return { tm, tf, total, mp, fp, present, ma: tm - mp, fa: tf - fp, absent: total - present,
-    rate: total ? present / total : null };
+// เต็ม / มา / ขาด split by ชาย-หญิง. `rows` = the submitted classes (มา, ขาด and the rate come from these only);
+// `full` = every class in the group, submitted or not (เต็ม counts all of them).
+function sums(rows, full = rows) {
+  const sum = (list, k) => list.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const tm = sum(full, "total_male"), tf = sum(full, "total_female");
+  const dm = sum(rows, "total_male"), df = sum(rows, "total_female");
+  const mp = sum(rows, "male_present"), fp = sum(rows, "female_present");
+  const present = mp + fp, doneTotal = dm + df;
+  return { tm, tf, total: tm + tf, mp, fp, present, ma: dm - mp, fa: df - fp, absent: doneTotal - present,
+    rate: doneTotal ? present / doneTotal : null };
 }
 
 function addDaySheet(wb, date, rows, now) {
@@ -121,16 +124,16 @@ function addDaySheet(wb, date, rows, now) {
   }
   const done = rows.filter((x) => x.submitted);
   const totals = [
-    ["รวมอนุบาล", done.filter((x) => String(x.name).startsWith("อ.")), C.kgBg],
-    ["รวมประถม", done.filter((x) => String(x.name).startsWith("ป.")), C.priBg],
-    ["รวมทั้งหมด", done, C.allBg],
+    ["รวมอนุบาล", done.filter((x) => String(x.name).startsWith("อ.")), rows.filter((x) => String(x.name).startsWith("อ.")), C.kgBg],
+    ["รวมประถม", done.filter((x) => String(x.name).startsWith("ป.")), rows.filter((x) => String(x.name).startsWith("ป.")), C.priBg],
+    ["รวมทั้งหมด", done, rows, C.allBg],
   ];
-  for (const [label, group, fill] of totals) { numbers(r, label, sums(group), fill); ws.getRow(r).height = 20; r++; }
+  for (const [label, group, full, fill] of totals) { numbers(r, label, sums(group, full), fill); ws.getRow(r).height = 20; r++; }
 
   r++;
   ws.mergeCells(r, 1, r, COLS);
   const note = ws.getCell(r, 1);
-  note.value = `* ยอดรวมนับเฉพาะชั้นที่ลงแล้ว ${done.length}/${rows.length} ชั้น · ส่งออกเมื่อ ${thaiStamp(now)} น.`;
+  note.value = `* เต็มรวมทุกชั้น · มา/ขาด/ร้อยละ นับเฉพาะชั้นที่ลงแล้ว ${done.length}/${rows.length} ชั้น · ส่งออกเมื่อ ${thaiStamp(now)} น.`;
   note.font = font({ size: 9, italic: true, color: { argb: C.muted } });
   note.alignment = { horizontal: "left" };
   ws.pageSetup.printArea = `A1:K${r}`;
