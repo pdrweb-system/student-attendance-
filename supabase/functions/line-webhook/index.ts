@@ -2,6 +2,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { checkFlex, leaveFlex, type Row, setCardTexts, setIconBase, summaryFlex } from "./flex.ts";
 
+// provided by the Supabase Edge runtime
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
+
 async function verifySignature(raw: string, signature: string | null, secret: string): Promise<boolean> {
   if (!signature) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
@@ -23,6 +26,31 @@ async function reply(token: string, messages: Row[], accessToken: string) {
   if (!res.ok) console.error("LINE reply failed", res.status, await res.text());
 }
 
+// The school has one bot (one webhook URL), shared with the substitute-teacher system (repo teachtimetables).
+// Pass every verified body on unchanged; that system answers its own commands with the same reply token.
+// Do not remove: without this, "แจ้งตารางสอนแทน" / "แจ้งสอนแทน" stop working in LINE.
+async function forward(raw: string) {
+  const url = Deno.env.get("FORWARD_WEBHOOK_URL")?.trim();
+  if (!url) {
+    console.warn("FORWARD_WEBHOOK_URL is not set: events are not forwarded");
+    return;
+  }
+  try {
+    // Apps Script runs doPost first, then answers 302 to a page with the output, which is not needed here
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: raw,
+      redirect: "manual",
+    });
+    await res.body?.cancel();
+    if (res.status >= 400) console.error("webhook forward failed", res.status);
+  } catch (e) {
+    // the error text can contain the URL, so log only its type
+    console.error("webhook forward failed", e instanceof Error ? e.name : "unknown error");
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
   const secret = Deno.env.get("LINE_CHANNEL_SECRET");
@@ -33,6 +61,8 @@ Deno.serve(async (req) => {
   if (!(await verifySignature(raw, req.headers.get("x-line-signature"), secret))) {
     return new Response("invalid signature", { status: 401 });
   }
+  // in the background, so this system's own replies are not delayed
+  EdgeRuntime.waitUntil(forward(raw));
 
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const siteUrl = Deno.env.get("SITE_URL") ?? "";

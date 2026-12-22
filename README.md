@@ -20,6 +20,14 @@ GitHub Pages (`/web`) + Supabase (Postgres/RLS, Edge Functions, Auth) + LINE Rep
 5. LINE Developers: ตั้ง Webhook URL เป็น `https://<ref>.supabase.co/functions/v1/line-webhook` แล้วเชิญบอทเข้ากลุ่ม
 6. เข้าหน้าแอดมิน → ตั้งจำนวนนักเรียนทั้งหมดแต่ละชั้น (จำเป็นก่อนที่ครูจะลงได้)
 
+## ส่งต่อ webhook ไประบบจัดสอนแทน (บอทตัวเดียวใช้ 2 ระบบ)
+`line-webhook` ส่ง event ทุกตัวที่ตรวจลายเซ็นแล้วต่อไปยังระบบจัดสอนแทน (repo `teachtimetables`) ซึ่งตอบคำสั่ง
+"แจ้งตารางสอนแทน" / "แจ้งสอนแทน" เอง — ตั้งที่ Supabase → Edge Functions → Secrets:
+- `FORWARD_WEBHOOK_URL` = URL `/exec` ของ Apps Script (ค่า `apiUrl` ใน `config.js` ของ repo `teachtimetables`)
+
+ถ้าไม่ตั้ง จะไม่ส่งต่อ (มีคำเตือนใน Logs ของ `line-webhook`) ส่วนคำสั่งของระบบนี้ยังทำงานปกติ
+แก้โค้ดส่วนนี้ใน repo เท่านั้น: ถ้าแก้ใน Supabase โดยตรง การ Deploy ครั้งถัดไปจะเขียนทับ
+
 ## LIFF (ไม่บังคับ): ให้หน้าลงสถิติปิดตัวเองหลังบันทึก
 หลังครูกดบันทึก หน้าเว็บจะแสดง "บันทึกเสร็จสิ้น" แล้วพยายามปิดตัวเอง แต่เบราว์เซอร์ในแอป LINE
 ยอมให้ปิดหน้าได้เฉพาะหน้าที่เปิดผ่าน LIFF เท่านั้น ถ้ายังไม่ตั้ง LIFF หน้าจะเปลี่ยนเป็นหน้าจอ
